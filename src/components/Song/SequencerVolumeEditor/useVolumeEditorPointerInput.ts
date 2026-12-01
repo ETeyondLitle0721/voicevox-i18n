@@ -1,18 +1,44 @@
-import { onMounted, onUnmounted, ref } from "vue";
+import { ref } from "vue";
 import type { Ref } from "vue";
 import { VOLUME_EDITOR_LAYOUT } from "./style";
+import {
+  onMountedOrActivated,
+  onUnmountedOrDeactivated,
+} from "@/composables/onMountOrActivate";
 import type { Tempo } from "@/domain/project/type";
 import { tickToSecond } from "@/song/music";
-import { clamp } from "@/song/utility";
 import { baseXToTick, type ViewportInfo } from "@/song/viewHelper";
-import type { VolumeEditMode } from "@/song/volumeEditMode";
-import type {
-  VolumeEditorPointerInfo,
-  VolumeEditorPreviewMode,
-} from "@/song/volumeEditorStateMachine/common";
-import { assertNonNullable } from "@/type/utility";
+import type { VolumeValueScale } from "@/song/volumeValueScale";
+import { assertNonNullable, ExhaustiveError } from "@/type/utility";
 
 type ReadonlyRef<T> = Readonly<Pick<Ref<T>, "value">>;
+
+/**
+ * ポインタが指すフレームとdB、ボリュームエディター内の座標。
+ * dbは、ボリュームエディターの縦軸の目盛りと同じ単位で表す。
+ */
+export type VolumeEditorPointerInfo = {
+  readonly frame: number;
+  readonly db: number;
+  readonly x: number;
+  readonly y: number;
+};
+
+/**
+ * ポインタがボリュームエディターの上にあるかと、最後にポインタイベントを受けたときの位置。
+ * UNKNOWNは、まだポインタイベントを1つも受けていない状態。
+ * dB目盛りの列や、ツールパレットなどボリュームエディターに重なる要素の上にあるときはOUTSIDEになる。
+ */
+export type VolumeEditorPointerState =
+  | { readonly type: "UNKNOWN" }
+  | {
+      readonly type: "OUTSIDE";
+      readonly pointerInfo: VolumeEditorPointerInfo;
+    }
+  | {
+      readonly type: "INSIDE";
+      readonly pointerInfo: VolumeEditorPointerInfo;
+    };
 
 export type VolumeEditorPointerEvent = {
   readonly pointerEvent: PointerEvent;
@@ -21,21 +47,20 @@ export type VolumeEditorPointerEvent = {
 };
 
 export const useVolumeEditorPointerInput = (options: {
-  previewMode: ReadonlyRef<VolumeEditorPreviewMode>;
+  canvasContainer: ReadonlyRef<HTMLElement | null>;
   viewportInfo: ReadonlyRef<ViewportInfo>;
   tempos: ReadonlyRef<readonly Tempo[]>;
   tpqn: ReadonlyRef<number>;
   frameRate: ReadonlyRef<number>;
-  volumeEditMode: ReadonlyRef<VolumeEditMode>;
+  valueScale: ReadonlyRef<VolumeValueScale>;
   onPointerEvent: (event: VolumeEditorPointerEvent) => void;
 }) => {
-  const canvasContainer = ref<HTMLElement | null>(null);
+  const { canvasContainer } = options;
 
   // getBoundingClientRectは呼ぶたびにブラウザのレイアウト再計算を発生させることがあり、
   // pointermoveの頻度で呼ぶとドラッグ中の描画がカクつくため、取得済みの矩形を使い回す
   let viewportRectCache:
-    | { left: number; top: number; width: number; height: number }
-    | undefined;
+    { left: number; top: number; width: number; height: number } | undefined;
 
   const getViewportRect = () => {
     const rect =
@@ -71,16 +96,11 @@ export const useVolumeEditorPointerInput = (options: {
     const rect = getViewportRect();
     const localX = pointerEvent.clientX - rect.left;
     const localY = pointerEvent.clientY - rect.top;
-    const width = rect.width;
-    const height = rect.height;
-    const minX = Math.min(VOLUME_EDITOR_LAYOUT.keyColumnWidthPx, width);
-    const clampedX = clamp(localX, minX, width);
-    const clampedY = clamp(localY, 0, height);
 
     const timelineX =
       options.viewportInfo.value.offsetX -
       VOLUME_EDITOR_LAYOUT.keyColumnWidthPx +
-      clampedX;
+      localX;
     const baseX = Math.max(0, timelineX) / options.viewportInfo.value.scaleX;
     const ticks = baseXToTick(baseX, options.tpqn.value);
     const seconds = tickToSecond(
@@ -90,93 +110,102 @@ export const useVolumeEditorPointerInput = (options: {
     );
     const frame = Math.max(0, Math.round(seconds * options.frameRate.value));
 
-    const normalizedY = 1 - clampedY / height;
-    const db =
-      options.volumeEditMode.value.valueScale.normalizedYToDb(normalizedY);
-    const value = options.volumeEditMode.value.toStoredValue(db);
+    const normalizedY = 1 - localY / rect.height;
+    const db = options.valueScale.value.normalizedYToDb(normalizedY);
 
     return {
-      position: { frame, value },
+      frame,
       db,
-      x: clampedX,
-      y: clampedY,
+      x: localX,
+      y: localY,
     };
   };
 
-  const dispatchPointerEvent = (
-    pointerEvent: PointerEvent,
-    targetArea: "VolumeEditorArea" | "Window",
-  ) => {
-    const pointerInfo = computeViewportPointerInfo(pointerEvent);
-    options.onPointerEvent({ pointerEvent, targetArea, pointerInfo });
-  };
+  const pointerState = ref<VolumeEditorPointerState>({ type: "UNKNOWN" });
 
-  const onSurfacePointerDown = (event: PointerEvent) => {
-    if (event.button !== 0) {
-      return;
-    }
+  const onPointerDown = (event: PointerEvent) => {
     updateViewportRectCache();
-    dispatchPointerEvent(event, "VolumeEditorArea");
+    const pointerInfo = computeViewportPointerInfo(event);
+    pointerState.value = { type: "INSIDE", pointerInfo };
+    options.onPointerEvent({
+      pointerEvent: event,
+      targetArea: "VolumeEditorArea",
+      pointerInfo,
+    });
   };
 
-  const onSurfacePointerMove = (event: PointerEvent) => {
-    if (options.previewMode.value !== "IDLE") {
-      return;
+  const onPointerMove = (event: PointerEvent) => {
+    const pointerInfo = computeViewportPointerInfo(event);
+    pointerState.value = { type: "INSIDE", pointerInfo };
+    options.onPointerEvent({
+      pointerEvent: event,
+      targetArea: "VolumeEditorArea",
+      pointerInfo,
+    });
+  };
+
+  const onPointerLeave = (event: PointerEvent) => {
+    const pointerInfo = computeViewportPointerInfo(event);
+    pointerState.value = { type: "OUTSIDE", pointerInfo };
+    options.onPointerEvent({
+      pointerEvent: event,
+      targetArea: "VolumeEditorArea",
+      pointerInfo,
+    });
+  };
+
+  const onPointerUp = (event: PointerEvent) => {
+    const pointerInfo = computeViewportPointerInfo(event);
+    pointerState.value = { type: "INSIDE", pointerInfo };
+    options.onPointerEvent({
+      pointerEvent: event,
+      targetArea: "VolumeEditorArea",
+      pointerInfo,
+    });
+  };
+
+  // windowで受けたイベントからは、ボリュームエディターの上にあるかは分からない。
+  // ボリュームエディターの上で起きたイベントはwindowより先に受けるので、
+  // その時点でINSIDEになっていなければ外にある
+  const onWindowPointerEvent = (event: PointerEvent) => {
+    const pointerInfo = computeViewportPointerInfo(event);
+    const currentState = pointerState.value;
+    switch (currentState.type) {
+      case "UNKNOWN":
+      case "OUTSIDE":
+        pointerState.value = { type: "OUTSIDE", pointerInfo };
+        break;
+      case "INSIDE":
+        pointerState.value = { type: "INSIDE", pointerInfo };
+        break;
+      default:
+        throw new ExhaustiveError(currentState);
     }
-    dispatchPointerEvent(event, "VolumeEditorArea");
+    options.onPointerEvent({
+      pointerEvent: event,
+      targetArea: "Window",
+      pointerInfo,
+    });
   };
 
-  const onSurfacePointerLeave = (event: PointerEvent) => {
-    if (options.previewMode.value === "IDLE") {
-      dispatchPointerEvent(event, "VolumeEditorArea");
-    }
-  };
-
-  const onWindowPointerMove = (event: PointerEvent) => {
-    if (options.previewMode.value !== "IDLE") {
-      dispatchPointerEvent(event, "Window");
-    }
-  };
-
-  const onWindowPointerUp = (event: PointerEvent) => {
-    if (options.previewMode.value !== "IDLE") {
-      dispatchPointerEvent(event, "Window");
-    }
-  };
-
-  const onSurfacePointerUp = (event: PointerEvent) => {
-    if (event.button !== 0) {
-      return;
-    }
-
-    onWindowPointerUp(event);
-    dispatchPointerEvent(event, "VolumeEditorArea");
-  };
-
-  const onWindowPointerCancel = (event: PointerEvent) => {
-    if (options.previewMode.value !== "IDLE") {
-      dispatchPointerEvent(event, "Window");
-    }
-  };
-
-  onMounted(() => {
-    window.addEventListener("pointermove", onWindowPointerMove);
-    window.addEventListener("pointerup", onWindowPointerUp);
-    window.addEventListener("pointercancel", onWindowPointerCancel);
+  onMountedOrActivated(() => {
+    window.addEventListener("pointermove", onWindowPointerEvent);
+    window.addEventListener("pointerup", onWindowPointerEvent);
+    window.addEventListener("pointercancel", onWindowPointerEvent);
   });
 
-  onUnmounted(() => {
-    window.removeEventListener("pointermove", onWindowPointerMove);
-    window.removeEventListener("pointerup", onWindowPointerUp);
-    window.removeEventListener("pointercancel", onWindowPointerCancel);
+  onUnmountedOrDeactivated(() => {
+    window.removeEventListener("pointermove", onWindowPointerEvent);
+    window.removeEventListener("pointerup", onWindowPointerEvent);
+    window.removeEventListener("pointercancel", onWindowPointerEvent);
   });
 
   return {
-    canvasContainer,
+    pointerState,
     updateViewportRectCache,
-    onSurfacePointerDown,
-    onSurfacePointerUp,
-    onSurfacePointerMove,
-    onSurfacePointerLeave,
+    onPointerDown,
+    onPointerUp,
+    onPointerMove,
+    onPointerLeave,
   };
 };

@@ -6,11 +6,11 @@ import {
 } from "./backend/apiLoader";
 import type { WelcomeIpcIHData } from "./backend/ipcType";
 import type { WelcomeSandbox } from "./preloadType";
+import type { EngineId } from "@/type/preload";
 import {
   getOrThrowTransferableResult,
   wrapToTransferableResult,
 } from "@/backend/electron/transferableResultHelper";
-import type { EngineId } from "@/type/preload";
 
 globalThis.__VOICEVOX_PREFERRED_SYSTEM_LANGUAGES__ = ipcRenderer.
   sendSync("__GET_PREFERRED_SYSTEM_LANGUAGES__") as string[]

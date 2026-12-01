@@ -1,6 +1,5 @@
 import * as PIXI from "pixi.js";
 import { VOLUME_EDITOR_LAYOUT, VOLUME_EDITOR_LINE_WIDTH } from "./style";
-import type { VolumeEditValue } from "@/domain/project/type";
 import {
   findFirstVolumePointAfter,
   findFirstVolumePointAtOrAfter,
@@ -11,18 +10,21 @@ import {
 } from "@/song/graphics/volumeLine";
 import type { VolumeSegment, VolumeViewInfo } from "@/song/graphics/volumeLine";
 import type { Color } from "@/song/graphics/lineStrip";
-import type { VolumeValueScale } from "@/song/volumeValueScale";
 import { getLast } from "@/song/utility";
+import type { ViewportInfo } from "@/song/viewHelper";
+import { ExhaustiveError } from "@/type/utility";
 
 export type VolumeEditorBaseXRange = {
   readonly startBaseX: number;
   readonly endBaseX: number;
 };
 
-export type VolumeEditorLineColors = {
+export type VolumeEditorColors = {
   readonly line: Color;
-  /** ホバー中・描画中の区間に使う線色。端点も同じ色にする。 */
-  readonly feedback: Color;
+  /** ホバー中の強調に使う線色。端点も同じ色にする。 */
+  readonly hovered: Color;
+  /** 編集中の強調に使う線色。端点も同じ色にする。 */
+  readonly editing: Color;
   /** 0dB基準線とカーブの間の塗り。 */
   readonly areaContainer: Color;
   readonly erasePreviewOverlay: Color;
@@ -31,64 +33,20 @@ export type VolumeEditorLineColors = {
   readonly guide: Color;
 };
 
-type VolumeEditorRendererView = {
-  readonly viewInfo: VolumeViewInfo;
-  readonly colors: VolumeEditorLineColors;
+/** ホバー中か、編集中か。 */
+export type VolumeEditorPointerPhase = "HOVER" | "EDITING";
+
+/** ポインタのある編集可能区間。この区間のカーブを強調して描く。 */
+export type PointedEditableRangeHighlight = {
+  readonly range: VolumeEditorBaseXRange;
+  readonly phase: VolumeEditorPointerPhase;
 };
 
-type VolumeEditorRendererCurve = {
-  readonly volumeSegments: VolumeSegment[];
-  readonly feedbackRange?: VolumeEditorBaseXRange;
-  readonly erasePreviewRanges: readonly VolumeEditorBaseXRange[];
-  readonly valueScale: VolumeValueScale;
-};
-
-/** 次の操作で編集するフレームと値。 */
-export type VolumeEditPosition = {
+/** ポインタのフレームでのボリューム値。この位置を画面上で示す。 */
+export type PointedVolumeValueIndicator = {
   readonly baseX: number;
   readonly normalizedY: number;
-  readonly showPoint: boolean;
-  /** レーン上端からこの位置までの縦ガイドと、この高さの横ガイドを引くか。 */
-  readonly showGuides: boolean;
-};
-
-export const buildVolumeSegments = (
-  framewiseData: readonly VolumeEditValue[],
-  options: {
-    frameToBaseX: (frame: number) => number;
-    valueToNormalizedY: (value: number) => number;
-  },
-) => {
-  const segments: VolumeSegment[] = [];
-  let current: VolumeSegment | undefined;
-
-  for (const [frame, value] of framewiseData.entries()) {
-    if (value == null) {
-      if (current != undefined && current.length >= 2) {
-        segments.push(current);
-      }
-      current = undefined;
-      continue;
-    }
-
-    const baseX = options.frameToBaseX(frame);
-    if (!Number.isFinite(baseX)) {
-      throw new Error("baseX must be finite.");
-    }
-
-    if (current == undefined) {
-      current = [];
-    }
-    current.push({
-      baseX,
-      normalizedY: options.valueToNormalizedY(value),
-    });
-  }
-
-  if (current != undefined && current.length >= 2) {
-    segments.push(current);
-  }
-  return segments;
+  readonly phase: VolumeEditorPointerPhase;
 };
 
 /** 0dBを跨ぐ面の自己交差を避け、基準線とカーブの間を塗れるようにする。 */
@@ -168,26 +126,35 @@ export const buildVolumeEndpointNodes = (
   return nodes;
 };
 
-/** 統合した端点も、実効線と同じ範囲を強調する。 */
-export const isVolumeEndpointInFeedbackRange = (
+/** 統合した端点も、強調線と同じ範囲を強調する。 */
+export const isVolumeEndpointInHighlightRange = (
   range: VolumeEditorBaseXRange,
-  feedbackRange: VolumeEditorBaseXRange | undefined,
+  highlightRange: VolumeEditorBaseXRange,
 ) => {
   return (
-    feedbackRange != undefined &&
-    range.startBaseX <= feedbackRange.endBaseX &&
-    feedbackRange.startBaseX <= range.endBaseX
+    range.startBaseX <= highlightRange.endBaseX &&
+    highlightRange.startBaseX <= range.endBaseX
   );
+};
+
+const getHighlightColor = (
+  colors: VolumeEditorColors,
+  phase: VolumeEditorPointerPhase,
+) => {
+  switch (phase) {
+    case "HOVER":
+      return colors.hovered;
+    case "EDITING":
+      return colors.editing;
+    default:
+      throw new ExhaustiveError(phase);
+  }
 };
 
 export const filterVolumeSegmentsByBaseXRange = (
   segments: VolumeSegment[],
-  range: VolumeEditorBaseXRange | undefined,
+  range: VolumeEditorBaseXRange,
 ) => {
-  if (range == undefined) {
-    return [];
-  }
-
   const clippedSegments: VolumeSegment[] = [];
   for (const segment of segments) {
     const firstPoint = segment[0];
@@ -212,58 +179,126 @@ export const filterVolumeSegmentsByBaseXRange = (
   return clippedSegments;
 };
 
+const VOLUME_EDITOR_LAYERS = [
+  "zeroLine",
+  "area",
+  "erasePreview",
+  "effectiveVolumeLine",
+  "pointedEditableRangeLine",
+  "endpoints",
+  "pointedValueIndicator",
+] as const;
+
+/** 描画レイヤー。レイヤーごとに、依存する入力が変わったときだけ描き直す。 */
+type VolumeEditorLayer = (typeof VOLUME_EDITOR_LAYERS)[number];
+
+/**
+ * ボリュームエディターのキャンバスに描くPIXIのレンダラーを生成する。
+ * 生成を待つ間に中断されたときは、生成したレンダラーを破棄して`undefined`を返す。
+ */
+export const createVolumeEditorPixiRenderer = async (options: {
+  canvas: HTMLCanvasElement;
+  width: number;
+  height: number;
+  signal: AbortSignal;
+}) => {
+  const renderer = await PIXI.autoDetectRenderer({
+    canvas: options.canvas,
+    backgroundAlpha: 0,
+    antialias: true,
+    resolution: window.devicePixelRatio || 1,
+    autoDensity: true,
+    width: options.width,
+    height: options.height,
+  });
+  if (options.signal.aborted) {
+    renderer.destroy({ removeView: true });
+    return undefined;
+  }
+  return renderer;
+};
+
 export class VolumeEditorRenderer {
   private readonly renderer: PIXI.Renderer;
   private readonly stage: PIXI.Container;
   private readonly zeroLineGraphics: PIXI.Graphics;
   private readonly areaGraphics: PIXI.Graphics;
-  private readonly erasePreviewOverlay: PIXI.Graphics;
+  private readonly erasePreviewGraphics: PIXI.Graphics;
   private readonly effectiveVolumeLine: VolumeLine;
-  private readonly volumeFeedbackLine: VolumeLine;
-  private readonly pointGraphics: PIXI.Graphics;
-  private readonly editPositionGraphics: PIXI.Graphics;
+  private readonly pointedEditableRangeLine: VolumeLine;
+  private readonly endpointsGraphics: PIXI.Graphics;
+  private readonly pointedValueIndicatorGraphics: PIXI.Graphics;
 
   private requestId: number | undefined;
-  private view: VolumeEditorRendererView | undefined;
-  private curve: VolumeEditorRendererCurve | undefined;
-  private editPosition: VolumeEditPosition | undefined;
-  // 面の組み立ては重いので、ポインタ移動のたびに変わる編集位置とは別に組み直す
-  private curveDirty = false;
-  private editPositionDirty = false;
+  private viewportInfo: ViewportInfo;
+  private canvasWidth: number;
+  private canvasHeight: number;
+  private colors: VolumeEditorColors;
+  private volumeSegments: VolumeSegment[];
+  /** 0dBの高さ。0dB線と面の下端に使う。 */
+  private baselineNormalizedY: number;
+  private erasePreviewRanges: readonly VolumeEditorBaseXRange[];
+  private pointedEditableRangeHighlight:
+    PointedEditableRangeHighlight | undefined;
+  private pointedValueIndicator: PointedVolumeValueIndicator | undefined;
+  // 面の組み立ては重いので、ポインタ移動のたびに変わる値では組み直さない
+  private readonly dirtyLayers = new Set<VolumeEditorLayer>(
+    VOLUME_EDITOR_LAYERS,
+  );
   private destroyed = false;
 
-  private constructor(
+  /** `renderer`は、このクラスの`destroy`で破棄する。 */
+  constructor(
     renderer: PIXI.Renderer,
-    initialColors: VolumeEditorLineColors,
+    options: {
+      width: number;
+      height: number;
+      viewportInfo: ViewportInfo;
+      colors: VolumeEditorColors;
+      volumeSegments: VolumeSegment[];
+      baselineNormalizedY: number;
+      erasePreviewRanges: readonly VolumeEditorBaseXRange[];
+      pointedEditableRangeHighlight: PointedEditableRangeHighlight | undefined;
+      pointedValueIndicator: PointedVolumeValueIndicator | undefined;
+    },
   ) {
     this.renderer = renderer;
+    this.canvasWidth = options.width;
+    this.canvasHeight = options.height;
+    this.viewportInfo = options.viewportInfo;
+    this.colors = options.colors;
+    this.volumeSegments = options.volumeSegments;
+    this.baselineNormalizedY = options.baselineNormalizedY;
+    this.erasePreviewRanges = options.erasePreviewRanges;
+    this.pointedEditableRangeHighlight = options.pointedEditableRangeHighlight;
+    this.pointedValueIndicator = options.pointedValueIndicator;
     this.stage = new PIXI.Container();
     this.zeroLineGraphics = new PIXI.Graphics();
     this.areaGraphics = new PIXI.Graphics();
-    this.erasePreviewOverlay = new PIXI.Graphics();
+    this.erasePreviewGraphics = new PIXI.Graphics();
     this.effectiveVolumeLine = new VolumeLine({
-      color: initialColors.line,
+      color: options.colors.line,
       width: VOLUME_EDITOR_LINE_WIDTH.volume,
       isVisible: true,
     });
-    this.volumeFeedbackLine = new VolumeLine({
-      color: initialColors.feedback,
+    this.pointedEditableRangeLine = new VolumeLine({
+      color: options.colors.hovered,
       width: VOLUME_EDITOR_LINE_WIDTH.hoveredVolume,
       isVisible: false,
     });
-    this.pointGraphics = new PIXI.Graphics();
-    this.editPositionGraphics = new PIXI.Graphics();
+    this.endpointsGraphics = new PIXI.Graphics();
+    this.pointedValueIndicatorGraphics = new PIXI.Graphics();
 
     this.stage.addChild(this.zeroLineGraphics);
     this.stage.addChild(this.areaGraphics);
-    this.stage.addChild(this.erasePreviewOverlay);
+    this.stage.addChild(this.erasePreviewGraphics);
     this.stage.addChild(this.effectiveVolumeLine.container);
-    this.stage.addChild(this.volumeFeedbackLine.container);
-    this.stage.addChild(this.pointGraphics);
-    this.stage.addChild(this.editPositionGraphics);
+    this.stage.addChild(this.pointedEditableRangeLine.container);
+    this.stage.addChild(this.endpointsGraphics);
+    this.stage.addChild(this.pointedValueIndicatorGraphics);
 
     const renderIfNeeded = () => {
-      if (this.curveDirty || this.editPositionDirty) {
+      if (this.dirtyLayers.size > 0) {
         this.render();
       }
       this.requestId = window.requestAnimationFrame(renderIfNeeded);
@@ -271,51 +306,76 @@ export class VolumeEditorRenderer {
     this.requestId = window.requestAnimationFrame(renderIfNeeded);
   }
 
-  static async create(options: {
-    canvas: HTMLCanvasElement;
-    width: number;
-    height: number;
-    initialColors: VolumeEditorLineColors;
-    signal: AbortSignal;
-  }) {
-    const renderer = await PIXI.autoDetectRenderer({
-      canvas: options.canvas,
-      backgroundAlpha: 0,
-      antialias: true,
-      resolution: window.devicePixelRatio || 1,
-      autoDensity: true,
-      width: options.width,
-      height: options.height,
-    });
-    if (options.signal.aborted) {
-      renderer.destroy({ removeView: true });
-      return undefined;
-    }
-    return new VolumeEditorRenderer(renderer, options.initialColors);
-  }
-
-  /** 表示範囲や色が変わると、カーブと編集位置のどちらも描き直しになる。 */
-  updateView(view: VolumeEditorRendererView, renderImmediately = false) {
-    this.view = view;
-    this.curveDirty = true;
-    this.editPositionDirty = true;
-    if (renderImmediately) {
-      this.render();
-    }
-  }
-
-  updateCurve(curve: VolumeEditorRendererCurve) {
-    this.curve = curve;
-    this.curveDirty = true;
-  }
-
-  updateEditPosition(editPosition: VolumeEditPosition | undefined) {
-    this.editPosition = editPosition;
-    this.editPositionDirty = true;
+  updateViewportInfo(viewportInfo: ViewportInfo) {
+    this.viewportInfo = viewportInfo;
+    this.markDirty(VOLUME_EDITOR_LAYERS);
   }
 
   resize(width: number, height: number) {
+    this.canvasWidth = width;
+    this.canvasHeight = height;
     this.renderer.resize(width, height);
+    this.markDirty(VOLUME_EDITOR_LAYERS);
+    // キャンバスの寸法を変えると描いた内容が消えるので、空のまま表示されないようにすぐ描き直す
+    this.render();
+  }
+
+  updateColors(colors: VolumeEditorColors) {
+    this.colors = colors;
+    this.markDirty(VOLUME_EDITOR_LAYERS);
+  }
+
+  updateVolumeSegments(volumeSegments: VolumeSegment[]) {
+    this.volumeSegments = volumeSegments;
+    this.markDirty([
+      "area",
+      "effectiveVolumeLine",
+      "pointedEditableRangeLine",
+      "endpoints",
+    ]);
+  }
+
+  updateBaselineNormalizedY(baselineNormalizedY: number) {
+    this.baselineNormalizedY = baselineNormalizedY;
+    this.markDirty(["zeroLine", "area"]);
+  }
+
+  updateErasePreviewRanges(
+    erasePreviewRanges: readonly VolumeEditorBaseXRange[],
+  ) {
+    this.erasePreviewRanges = erasePreviewRanges;
+    this.markDirty(["erasePreview"]);
+  }
+
+  /** 端点の色も強調によって変わるので、端点も描き直す。 */
+  updatePointedEditableRangeHighlight(
+    highlight: PointedEditableRangeHighlight | undefined,
+  ) {
+    this.pointedEditableRangeHighlight = highlight;
+    this.markDirty(["pointedEditableRangeLine", "endpoints"]);
+  }
+
+  updatePointedValueIndicator(
+    indicator: PointedVolumeValueIndicator | undefined,
+  ) {
+    this.pointedValueIndicator = indicator;
+    this.markDirty(["pointedValueIndicator"]);
+  }
+
+  private markDirty(layers: readonly VolumeEditorLayer[]) {
+    for (const layer of layers) {
+      this.dirtyLayers.add(layer);
+    }
+  }
+
+  private get viewInfo(): VolumeViewInfo {
+    return {
+      viewportWidth: this.canvasWidth,
+      viewportHeight: this.canvasHeight,
+      zoomX: this.viewportInfo.scaleX,
+      offsetX: this.viewportInfo.offsetX,
+      leftPadding: VOLUME_EDITOR_LAYOUT.keyColumnWidthPx,
+    };
   }
 
   destroy() {
@@ -327,61 +387,84 @@ export class VolumeEditorRenderer {
       window.cancelAnimationFrame(this.requestId);
     }
     this.effectiveVolumeLine.destroy();
-    this.volumeFeedbackLine.destroy();
+    this.pointedEditableRangeLine.destroy();
     this.zeroLineGraphics.destroy();
     this.areaGraphics.destroy();
-    this.pointGraphics.destroy();
-    this.erasePreviewOverlay.destroy();
-    this.editPositionGraphics.destroy();
+    this.endpointsGraphics.destroy();
+    this.erasePreviewGraphics.destroy();
+    this.pointedValueIndicatorGraphics.destroy();
     this.stage.destroy();
     this.renderer.destroy({ removeView: true });
   }
 
   private render() {
-    const view = this.view;
-    const curve = this.curve;
-    if (view == undefined || curve == undefined || this.destroyed) {
+    if (this.destroyed) {
       return;
     }
-
-    if (this.curveDirty) {
-      this.renderCurve(view, curve);
-      this.curveDirty = false;
+    for (const layer of this.dirtyLayers) {
+      this.renderLayer(layer);
     }
-    if (this.editPositionDirty) {
-      this.renderEditPosition(view, this.editPosition);
-      this.editPositionDirty = false;
-    }
+    this.dirtyLayers.clear();
     this.renderer.render(this.stage);
   }
 
-  private renderCurve(
-    view: VolumeEditorRendererView,
-    curve: VolumeEditorRendererCurve,
-  ) {
-    // 0dB線と面の下端は同じ基準線から描き、位置を一致させる
-    const baseline = curve.valueScale.dbToNormalizedY(0);
-    this.renderZeroLine(view, baseline);
-    this.renderVolumeArea(view, curve, baseline);
-    this.renderErasePreview(view, curve);
-
-    this.effectiveVolumeLine.color = view.colors.line;
-    this.effectiveVolumeLine.update(curve.volumeSegments, view.viewInfo);
-
-    const feedbackSegments = filterVolumeSegmentsByBaseXRange(
-      curve.volumeSegments,
-      curve.feedbackRange,
-    );
-    this.volumeFeedbackLine.color = view.colors.feedback;
-    this.volumeFeedbackLine.isVisible = feedbackSegments.length > 0;
-    this.volumeFeedbackLine.update(feedbackSegments, view.viewInfo);
-    this.renderVolumePoints(view, curve);
+  private renderLayer(layer: VolumeEditorLayer) {
+    switch (layer) {
+      case "zeroLine":
+        this.renderZeroLine();
+        break;
+      case "area":
+        this.renderArea();
+        break;
+      case "erasePreview":
+        this.renderErasePreview();
+        break;
+      case "effectiveVolumeLine":
+        this.renderEffectiveVolumeLine();
+        break;
+      case "pointedEditableRangeLine":
+        this.renderPointedEditableRangeLine();
+        break;
+      case "endpoints":
+        this.renderEndpoints();
+        break;
+      case "pointedValueIndicator":
+        this.renderPointedValueIndicator();
+        break;
+      default:
+        throw new ExhaustiveError(layer);
+    }
   }
 
-  private renderZeroLine(view: VolumeEditorRendererView, baseline: number) {
+  private renderEffectiveVolumeLine() {
+    this.effectiveVolumeLine.color = this.colors.line;
+    this.effectiveVolumeLine.update(this.volumeSegments, this.viewInfo);
+  }
+
+  private renderPointedEditableRangeLine() {
+    const highlight = this.pointedEditableRangeHighlight;
+    let segments: VolumeSegment[] = [];
+    if (highlight != undefined) {
+      segments = filterVolumeSegmentsByBaseXRange(
+        this.volumeSegments,
+        highlight.range,
+      );
+      this.pointedEditableRangeLine.color = getHighlightColor(
+        this.colors,
+        highlight.phase,
+      );
+    }
+    this.pointedEditableRangeLine.isVisible = segments.length > 0;
+    this.pointedEditableRangeLine.update(segments, this.viewInfo);
+  }
+
+  private renderZeroLine() {
     this.zeroLineGraphics.clear();
-    const { viewInfo, colors } = view;
-    const y = volumeNormalizedYToScreenY(baseline, viewInfo.viewportHeight);
+    const { viewInfo, colors } = this;
+    const y = volumeNormalizedYToScreenY(
+      this.baselineNormalizedY,
+      viewInfo.viewportHeight,
+    );
     const { zeroLineDashPx, zeroLineGapPx } = VOLUME_EDITOR_LAYOUT;
     // PIXIのGraphicsには破線の指定がないので、短い線分を並べて描く
     for (
@@ -400,13 +483,10 @@ export class VolumeEditorRenderer {
     });
   }
 
-  private renderVolumeArea(
-    view: VolumeEditorRendererView,
-    curve: VolumeEditorRendererCurve,
-    baseline: number,
-  ) {
+  private renderArea() {
     this.areaGraphics.clear();
-    const { viewInfo, colors } = view;
+    const { viewInfo, colors } = this;
+    const baseline = this.baselineNormalizedY;
     const baselineY = volumeNormalizedYToScreenY(
       baseline,
       viewInfo.viewportHeight,
@@ -415,7 +495,7 @@ export class VolumeEditorRenderer {
       color: colors.areaContainer.toRgbNumber(),
       alpha: colors.areaContainer.toAlphaFloat(),
     };
-    for (const segment of curve.volumeSegments) {
+    for (const segment of this.volumeSegments) {
       const { startIndex, endIndex } = computeVisibleVolumePointRange(
         segment,
         viewInfo,
@@ -446,20 +526,20 @@ export class VolumeEditorRenderer {
     }
   }
 
-  private renderVolumePoints(
-    view: VolumeEditorRendererView,
-    curve: VolumeEditorRendererCurve,
-  ) {
-    this.pointGraphics.clear();
-    const { colors } = view;
+  private renderEndpoints() {
+    this.endpointsGraphics.clear();
+    const { colors } = this;
+    const highlight = this.pointedEditableRangeHighlight;
     for (const node of buildVolumeEndpointNodes(
-      curve.volumeSegments,
-      view.viewInfo,
+      this.volumeSegments,
+      this.viewInfo,
     )) {
-      const color = isVolumeEndpointInFeedbackRange(node, curve.feedbackRange)
-        ? colors.feedback
-        : colors.line;
-      this.pointGraphics
+      const color =
+        highlight != undefined &&
+        isVolumeEndpointInHighlightRange(node, highlight.range)
+          ? getHighlightColor(colors, highlight.phase)
+          : colors.line;
+      this.endpointsGraphics
         .circle(node.x, node.y, VOLUME_EDITOR_LAYOUT.endpointRadiusPx)
         .fill({
           color: color.toRgbNumber(),
@@ -468,13 +548,10 @@ export class VolumeEditorRenderer {
     }
   }
 
-  private renderErasePreview(
-    view: VolumeEditorRendererView,
-    curve: VolumeEditorRendererCurve,
-  ) {
-    this.erasePreviewOverlay.clear();
-    const { viewInfo, colors } = view;
-    for (const range of curve.erasePreviewRanges) {
+  private renderErasePreview() {
+    this.erasePreviewGraphics.clear();
+    const { viewInfo, colors } = this;
+    for (const range of this.erasePreviewRanges) {
       if (range.endBaseX <= range.startBaseX) {
         continue;
       }
@@ -485,7 +562,7 @@ export class VolumeEditorRenderer {
       if (clampedEnd <= clampedStart) {
         continue;
       }
-      this.erasePreviewOverlay
+      this.erasePreviewGraphics
         .rect(
           clampedStart,
           0,
@@ -499,41 +576,48 @@ export class VolumeEditorRenderer {
     }
   }
 
-  private renderEditPosition(
-    view: VolumeEditorRendererView,
-    editPosition: VolumeEditPosition | undefined,
-  ) {
-    this.editPositionGraphics.clear();
-    if (editPosition == undefined) {
+  private renderPointedValueIndicator() {
+    this.pointedValueIndicatorGraphics.clear();
+    const indicator = this.pointedValueIndicator;
+    if (indicator == undefined) {
       return;
     }
-    const { viewInfo, colors } = view;
-    const x = volumeBaseXToScreenX(editPosition.baseX, viewInfo);
+    const { viewInfo, colors } = this;
+    const x = volumeBaseXToScreenX(indicator.baseX, viewInfo);
     const y = volumeNormalizedYToScreenY(
-      editPosition.normalizedY,
+      indicator.normalizedY,
       viewInfo.viewportHeight,
     );
-    if (editPosition.showGuides) {
-      // 1pxの線を画素の境目に揃えてにじませない。拍線と同じ位置合わせにする
-      const guideX = Math.round(x) - 0.5;
-      const guideY = Math.round(y) - 0.5;
-      this.editPositionGraphics
-        .moveTo(guideX, 0)
-        .lineTo(guideX, guideY)
-        .moveTo(viewInfo.leftPadding, guideY)
-        .lineTo(viewInfo.viewportWidth, guideY)
-        .stroke({
-          width: VOLUME_EDITOR_LINE_WIDTH.guide,
-          color: colors.guide.toRgbNumber(),
-          alpha: colors.guide.toAlphaFloat(),
+    switch (indicator.phase) {
+      case "HOVER": {
+        // ホバー中は、カーブ上に点を描く
+        const radius = VOLUME_EDITOR_LAYOUT.hoverPointRadiusPx;
+        this.pointedValueIndicatorGraphics.circle(x, y, radius).fill({
+          color: colors.hoverPoint.toRgbNumber(),
+          alpha: colors.hoverPoint.toAlphaFloat(),
         });
-    }
-    if (editPosition.showPoint) {
-      const radius = VOLUME_EDITOR_LAYOUT.hoverPointRadiusPx;
-      this.editPositionGraphics.circle(x, y, radius).fill({
-        color: colors.hoverPoint.toRgbNumber(),
-        alpha: colors.hoverPoint.toAlphaFloat(),
-      });
+        break;
+      }
+      case "EDITING": {
+        // ボリュームエディターの上端からこの位置までの縦ガイドと、この高さの横ガイドを引く。
+        // ガイドは静止中だと拍の罫線と紛れるため、編集中だけ引く。
+        // 1pxの線を画素の境目に揃えてにじませない。拍線と同じ位置合わせにする
+        const guideX = Math.round(x) - 0.5;
+        const guideY = Math.round(y) - 0.5;
+        this.pointedValueIndicatorGraphics
+          .moveTo(guideX, 0)
+          .lineTo(guideX, guideY)
+          .moveTo(viewInfo.leftPadding, guideY)
+          .lineTo(viewInfo.viewportWidth, guideY)
+          .stroke({
+            width: VOLUME_EDITOR_LINE_WIDTH.guide,
+            color: colors.guide.toRgbNumber(),
+            alpha: colors.guide.toAlphaFloat(),
+          });
+        break;
+      }
+      default:
+        throw new ExhaustiveError(indicator.phase);
     }
   }
 }

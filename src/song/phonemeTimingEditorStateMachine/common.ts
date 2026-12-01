@@ -1,7 +1,15 @@
 import type { ComputedRef, Ref } from "vue";
+import type { StateDefinitions } from "../stateMachine";
+import type { CursorState, ViewportInfo } from "../viewHelper";
+import {
+  adjustPhonemeTimings,
+  applyPhonemeTimingEdit,
+  computePhonemeIndicesInNote,
+  toPhonemes,
+  toPhonemeTimings,
+} from "../domain";
+import { getPrev } from "../utility";
 import type { Store } from "@/store";
-import type { StateDefinitions } from "@/song/stateMachine";
-import type { CursorState, ViewportInfo } from "@/song/viewHelper";
 import { NoteId, TrackId } from "@/type/preload";
 import type { PhonemeTimingEditData, Tempo } from "@/domain/project/type";
 import type {
@@ -11,14 +19,6 @@ import type {
   PhraseKey,
 } from "@/store/type";
 import { getOrThrow } from "@/helpers/mapHelper";
-import {
-  adjustPhonemeTimings,
-  applyPhonemeTimingEdit,
-  computePhonemeIndicesInNote,
-  toPhonemes,
-  toPhonemeTimings,
-} from "@/song/domain";
-import { getPrev } from "@/song/utility";
 
 // 音素タイミング編集のプレビューデータ
 export type PhonemeTimingPreview =
@@ -80,9 +80,7 @@ export type PhonemeTimingEditorInput =
     };
 
 export type PhonemeTimingEditorPreviewMode =
-  | "IDLE"
-  | "MOVE_PHONEME_TIMING"
-  | "ERASE_PHONEME_TIMING";
+  "IDLE" | "MOVE_PHONEME_TIMING" | "ERASE_PHONEME_TIMING";
 
 /** ノート内の位置で特定した音素境界。 */
 export type PhonemeTimingTarget = {
@@ -157,8 +155,7 @@ export function isInPhonemeBandHitArea(
 }
 
 export type PhonemeTimingEditorIdleStateId =
-  | "movePhonemeTimingToolIdle"
-  | "erasePhonemeTimingToolIdle";
+  "movePhonemeTimingToolIdle" | "erasePhonemeTimingToolIdle";
 
 export type PhonemeTimingEditorStateDefinitions = StateDefinitions<
   [

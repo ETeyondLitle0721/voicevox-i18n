@@ -1,7 +1,15 @@
 import { ref } from "vue";
-import { getAudioContext, isAudioContextAvailable } from "./audioContext";
-import { createPartialStore, type StorePlugins } from "./vuex";
-import { createUILockAction } from "./ui";
+import {
+  buildSongTrackAudioFileNameFromRawData,
+  currentDateString,
+  DEFAULT_PROJECT_NAME,
+  DEFAULT_STYLE_NAME,
+  findInitialSingingTeacher,
+  generateLabelFileData,
+  type PhonemeTimingLabel,
+  sanitizeFileName,
+  generateUniqueFilePath,
+} from "./utility";
 import {
   type SongStoreState,
   type SongStoreTypes,
@@ -24,17 +32,9 @@ import {
   type SingingPitchKey,
   type SingingPitch,
 } from "./type";
-import {
-  buildSongTrackAudioFileNameFromRawData,
-  currentDateString,
-  DEFAULT_PROJECT_NAME,
-  DEFAULT_STYLE_NAME,
-  findInitialSingingTeacher,
-  generateLabelFileData,
-  type PhonemeTimingLabel,
-  sanitizeFileName,
-  generateUniqueFilePath,
-} from "./utility";
+import { createUILockAction } from "./ui";
+import { createPartialStore, type StorePlugins } from "./vuex";
+import { getAudioContext, isAudioContextAvailable } from "./audioContext";
 import {
   type CharacterInfo,
   type EngineId,
@@ -2809,10 +2809,10 @@ export const songStore = createPartialStore<SongStoreTypes>({
           }
           // ディレクトリが選択されなかった（キャンセルされた）場合は、全トラックをキャンセル扱いとして処理を中断する
           if (!dirPath) {
-            return createArray(
-              state.tracks.size,
-              (): SaveResultObject => ({ result: "CANCELED", path: "" }),
-            );
+            return createArray(state.tracks.size, (): SaveResultObject => ({
+              result: "CANCELED",
+              path: "",
+            }));
           }
 
           // レンダリング処理が実行中の場合、終了するかキャンセルされるまで待機する
@@ -2822,10 +2822,10 @@ export const songStore = createPartialStore<SongStoreTypes>({
             });
             // 待機中にエクスポートがキャンセルされた場合は、全トラックをキャンセル扱いとして処理を中断する
             if (state.cancellationOfExportRequested) {
-              return createArray(
-                state.tracks.size,
-                (): SaveResultObject => ({ result: "CANCELED", path: "" }),
-              );
+              return createArray(state.tracks.size, (): SaveResultObject => ({
+                result: "CANCELED",
+                path: "",
+              }));
             }
           }
 
