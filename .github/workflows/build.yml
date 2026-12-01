@@ -6,6 +6,10 @@ on:
       version:
         description: "バージョン情報（A.BB.C / A.BB.C-preview.D）"
         required: true
+      release_name:
+        description: "リリース名（未入力の場合はバージョン名と同じになります）"
+        required: false
+        default: ""
       prerelease:
         description: "プレリリースかどうか"
         type: boolean
@@ -340,26 +344,28 @@ jobs:
         run: pnpm run electron:build --dir
 
       - name: Build Electron ASAR
+        if: matrix.artifact_name == 'linux-prepackage'
         run: |
           pnpm run electron:build:asar
-          mv asar/app.asar "${{ matrix.compressed_artifact_name }}-${{ env.VOICEVOX_EDITOR_VERSION }}.asar"
+          mv asar/app.asar "app.${{ env.VOICEVOX_EDITOR_VERSION }}.asar"
 
       - name: Upload Electron ASAR to Artifacts
-        if: github.event.inputs.upload_artifact == 'true'
+        if: matrix.artifact_name == 'linux-prepackage' && github.event.inputs.upload_artifact == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.artifact_name }}-asar
+          name: app-asar
           path: |-
-            ${{ matrix.compressed_artifact_name }}-${{ env.VOICEVOX_EDITOR_VERSION }}.asar
+            app.${{ env.VOICEVOX_EDITOR_VERSION }}.asar
 
       - name: Upload Electron ASAR to Release Assets
-        if: github.event.inputs.version != ''
+        if: matrix.artifact_name == 'linux-prepackage' && github.event.inputs.version != ''
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: ${{ github.event.inputs.prerelease }}
           tag_name: ${{ env.VOICEVOX_EDITOR_VERSION }}
+          name: ${{ github.event.inputs.release_name || env.VOICEVOX_EDITOR_VERSION }}
           files: |-
-            ${{ matrix.compressed_artifact_name }}-${{ env.VOICEVOX_EDITOR_VERSION }}.asar
+            app.${{ env.VOICEVOX_EDITOR_VERSION }}.asar
           target_commitish: ${{ github.sha }}
 
       - name: Cleanup Windows Code Signing
@@ -392,37 +398,40 @@ jobs:
         run: |
           mv ${{ matrix.artifact_path }} ./prepackage
 
-      - name: Create Linux tar.gz (without nvidia)
+      - name: Create Linux 7z archive (without nvidia)
         if: startsWith(matrix.artifact_name, 'linux-') && !contains(matrix.artifact_name, 'nvidia')
         run: |
           name="${{ matrix.compressed_artifact_name }}-${{ env.VOICEVOX_EDITOR_VERSION }}"
-          # Use archiver keeps file permissions
           mv prepackage VOICEVOX
-          tar czf ${name}.tar.gz VOICEVOX
+          7z -v1900m a -r "${name}.7z" VOICEVOX
+          sha256sum "${name}.7z".* > "${name}.7z.sha256.txt"
           mv VOICEVOX prepackage
 
-      - name: Upload Linux tar.gz (without nvidia) to Artifacts
+      - name: Upload Linux 7z (without nvidia) to Artifacts
         if: startsWith(matrix.artifact_name, 'linux-') && !contains(matrix.artifact_name, 'nvidia') && github.event.inputs.upload_artifact == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.artifact_name }}-targz
+          name: ${{ matrix.artifact_name }}-7z
           path: |-
-            ${{ matrix.compressed_artifact_name }}-${{ env.VOICEVOX_EDITOR_VERSION }}.tar.gz
+            ${{ matrix.compressed_artifact_name }}-${{ env.VOICEVOX_EDITOR_VERSION }}.7z.*
+            ${{ matrix.compressed_artifact_name }}-${{ env.VOICEVOX_EDITOR_VERSION }}.7z.sha256.txt
 
-      - name: Upload Linux tar.gz (without nvidia) to Release Assets
+      - name: Upload Linux 7z (without nvidia) to Release Assets
         if: startsWith(matrix.artifact_name, 'linux-') && !contains(matrix.artifact_name, 'nvidia') && github.event.inputs.version != ''
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: ${{ github.event.inputs.prerelease }}
           tag_name: ${{ env.VOICEVOX_EDITOR_VERSION }}
+          name: ${{ github.event.inputs.release_name || env.VOICEVOX_EDITOR_VERSION }}
           files: |-
-            ${{ matrix.compressed_artifact_name }}-${{ env.VOICEVOX_EDITOR_VERSION }}.tar.gz
+            ${{ matrix.compressed_artifact_name }}-${{ env.VOICEVOX_EDITOR_VERSION }}.7z.*
+            ${{ matrix.compressed_artifact_name }}-${{ env.VOICEVOX_EDITOR_VERSION }}.7z.sha256.txt
           target_commitish: ${{ github.sha }}
 
-      - name: Delete Linux tar.gz (without nvidia)
+      - name: Delete Linux 7z (without nvidia)
         if: startsWith(matrix.artifact_name, 'linux-') && !contains(matrix.artifact_name, 'nvidia')
         run: |
-          rm ${{ matrix.compressed_artifact_name }}-${{ env.VOICEVOX_EDITOR_VERSION }}.tar.gz
+          rm -f "${{ matrix.compressed_artifact_name }}-${{ env.VOICEVOX_EDITOR_VERSION }}.7z."* "${{ matrix.compressed_artifact_name }}-${{ env.VOICEVOX_EDITOR_VERSION }}.7z.sha256.txt"
 
       - name: Create Windows & Mac zip (without nvidia)
         if: (startsWith(matrix.artifact_name, 'windows-') || startsWith(matrix.artifact_name, 'macos-')) && !contains(matrix.artifact_name, 'nvidia')
@@ -445,6 +454,7 @@ jobs:
         with:
           prerelease: ${{ github.event.inputs.prerelease }}
           tag_name: ${{ env.VOICEVOX_EDITOR_VERSION }}
+          name: ${{ github.event.inputs.release_name || env.VOICEVOX_EDITOR_VERSION }}
           files: |-
             ${{ matrix.compressed_artifact_name }}-${{ env.VOICEVOX_EDITOR_VERSION }}.zip
           target_commitish: ${{ github.sha }}
@@ -548,6 +558,7 @@ jobs:
         with:
           prerelease: ${{ github.event.inputs.prerelease }}
           tag_name: ${{ env.VOICEVOX_EDITOR_VERSION }}
+          name: ${{ github.event.inputs.release_name || env.VOICEVOX_EDITOR_VERSION }}
           files: |-
             dist_electron/*.7z.*
             VOICEVOX.${{ matrix.installer_artifact_name }}.${{ env.VOICEVOX_EDITOR_VERSION }}.sh
@@ -567,6 +578,7 @@ jobs:
         with:
           prerelease: ${{ github.event.inputs.prerelease }}
           tag_name: ${{ env.VOICEVOX_EDITOR_VERSION }}
+          name: ${{ github.event.inputs.release_name || env.VOICEVOX_EDITOR_VERSION }}
           files: |-
             dist_electron/*.dmg
           target_commitish: ${{ github.sha }}
@@ -586,6 +598,7 @@ jobs:
         with:
           prerelease: ${{ github.event.inputs.prerelease }}
           tag_name: ${{ env.VOICEVOX_EDITOR_VERSION }}
+          name: ${{ github.event.inputs.release_name || env.VOICEVOX_EDITOR_VERSION }}
           files: |-
             dist_electron/nsis-web/${{ matrix.voicevox_engine_asset_name != null && 'out/*.7z.*' || '*.nsis.7z' }}
             dist_electron/nsis-web/*.exe
