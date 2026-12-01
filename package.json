@@ -1,6 +1,6 @@
 {
   "name": "voicevox",
-  "version": "0.25.2",
+  "version": "0.26.3",
   "author": "Hiroshiba Kazuyuki",
   "private": true,
   "main": "./dist/main.js",
