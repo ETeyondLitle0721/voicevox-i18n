@@ -1,7 +1,7 @@
-import { createPackage } from "@electron/asar";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { createPackage } from "@electron/asar";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const distDir = path.join(root, "dist");

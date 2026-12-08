@@ -54,13 +54,7 @@
                   <div class="table-cell">ショートカットキー</div>
                 </div>
                 <div
-                  v-for="hotkeySetting in hotkeySettings.filter(
-                    (hotkeySetting) =>
-                      hotkeySetting.action.includes(hotkeyFilter) ||
-                      hotkeySetting.combination
-                        .toLocaleLowerCase()
-                        .includes(hotkeyFilter.toLocaleLowerCase()),
-                  )"
+                  v-for="hotkeySetting in filteredHotkeySettings"
                   :key="hotkeySetting.action"
                   class="table-row"
                 >
@@ -130,6 +124,7 @@ import { useHotkeyManager, eventToCombination } from "@/plugins/hotkeyPlugin";
 import {
   HotkeyCombination,
   type HotkeyActionNameType,
+  filterHotkeySettings,
   getDefaultHotkeySettings,
 } from "@/domain/hotkeyAction";
 import { isMac } from "@/helpers/platform";
@@ -143,6 +138,25 @@ const isHotkeyDialogOpened = ref(false);
 const hotkeyFilter = ref("");
 
 const hotkeySettings = computed(() => store.state.hotkeySettings);
+
+// 表示名は DOM 置換で訳されるが、検索はデータ層で訳文を引いて比較する。
+const translatedActionNames = computed(() => {
+  const translate = globalThis.__VOICEVOX_I18N__?.text;
+  return new Map(
+    hotkeySettings.value.map(({ action }) => [
+      action,
+      translate?.("", action) ?? action,
+    ]),
+  );
+});
+
+const filteredHotkeySettings = computed(() =>
+  filterHotkeySettings(
+    hotkeySettings.value,
+    hotkeyFilter.value,
+    translatedActionNames.value,
+  ),
+);
 
 const lastAction = ref("");
 const lastRecord = ref(HotkeyCombination(""));

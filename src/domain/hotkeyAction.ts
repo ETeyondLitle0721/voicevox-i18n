@@ -62,6 +62,27 @@ export const hotkeySettingSchema = z.object({
 });
 export type HotkeySettingType = z.infer<typeof hotkeySettingSchema>;
 
+// action は永続化キー・バインドキーなので翻訳せず、表示名（訳文）も検索対象に含める。
+export function filterHotkeySettings(
+  settings: readonly HotkeySettingType[],
+  filter: string,
+  translatedActionNames: ReadonlyMap<string, string> = new Map(),
+): HotkeySettingType[] {
+  const query = filter.toLocaleLowerCase();
+  if (query === "") return [...settings];
+
+  return settings.filter(({ action, combination }) => {
+    const translated = (
+      translatedActionNames.get(action) ?? action
+    ).toLocaleLowerCase();
+    return (
+      action.toLocaleLowerCase().includes(query) ||
+      translated.includes(query) ||
+      combination.toLocaleLowerCase().includes(query)
+    );
+  });
+}
+
 export function getDefaultHotkeySettings({
   isMac,
 }: {

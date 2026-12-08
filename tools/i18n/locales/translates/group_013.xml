@@ -1,0 +1,611 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<translates xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:noNamespaceSchemaLocation="../schemas/translates.xsd">
+
+    <item id="#0775">
+        <match type="equals">
+            <text content="おちつき" />
+        </match>
+
+        <translate>
+            <en-US content="Calm" />
+            <zh-CN content="平静" />
+            <zh-TW content="平靜" />
+            <ko-KR content="차분함" />
+        </translate>
+    </item>
+
+    <item id="#0776">
+        <match type="equals">
+            <text content="うきうき" />
+        </match>
+
+        <translate>
+            <en-US content="Excited" />
+            <zh-CN content="兴高采烈" />
+            <zh-TW content="興高采烈" />
+            <ko-KR content="들뜸" />
+        </translate>
+    </item>
+
+    <item id="#0777">
+        <match type="equals">
+            <text content="おどろき" />
+        </match>
+
+        <translate>
+            <en-US content="Surprised" />
+            <zh-CN content="惊恐" />
+            <zh-TW content="驚恐" />
+            <ko-KR content="놀람" />
+        </translate>
+    </item>
+
+    <item id="#0778">
+        <match type="equals">
+            <text content="こわがり" />
+        </match>
+
+        <translate>
+            <en-US content="Scared" />
+            <zh-CN content="胆小" />
+            <zh-TW content="膽小" />
+            <ko-KR content="겁쟁이" />
+        </translate>
+    </item>
+
+    <item id="#0779">
+        <match type="equals">
+            <text content="へろへろ" />
+        </match>
+
+        <translate>
+            <en-US content="Limp" />
+            <zh-CN content="无力" />
+            <zh-TW content="無力" />
+            <ko-KR content="헤롱헤롱" />
+        </translate>
+    </item>
+
+    <item id="#0780">
+        <match type="equals">
+            <text content="元気" />
+        </match>
+
+        <translate>
+            <en-US content="Energetic" />
+            <zh-CN content="活力" />
+            <zh-TW content="活力" />
+            <ko-KR content="원기" />
+        </translate>
+    </item>
+
+    <item id="#0782">
+        <match type="equals">
+            <text content="ぶりっ子" />
+        </match>
+
+        <translate>
+            <en-US content="Coquettish" />
+            <zh-CN content="装可爱" />
+            <zh-TW content="裝可愛" />
+            <ko-KR content="내숭" />
+        </translate>
+    </item>
+
+    <item id="#0783">
+        <match type="equals">
+            <text content="ボーイ" />
+        </match>
+
+        <translate>
+            <en-US content="Boy" />
+            <zh-CN content="正太" />
+            <zh-TW content="正太" />
+            <ko-KR content="보이" />
+        </translate>
+    </item>
+
+    <item id="#0784">
+        <match type="equals">
+            <text content="ら（固定）" />
+        </match>
+
+        <translate>
+            <en-US content="Ra (Fixed)" />
+            <zh-CN content="固定为Ra" />
+            <zh-TW content="固定為Ra" />
+            <ko-KR content="라 (고정)" />
+        </translate>
+    </item>
+
+    <item id="#0785">
+        <match type="equals">
+            <text content="表示する" />
+        </match>
+
+        <translate>
+            <en-US content="Display" />
+            <zh-CN content="显示" />
+            <zh-TW content="顯示" />
+            <ko-KR content="보이기" />
+        </translate>
+    </item>
+
+    <item id="#0786">
+        <match type="equals">
+            <text content="表示しない" />
+        </match>
+
+        <translate>
+            <en-US content="Do not display" />
+            <zh-CN content="不显示" />
+            <zh-TW content="不顯示" />
+            <ko-KR content="보이지 않기" />
+        </translate>
+    </item>
+
+    <item id="#0787">
+        <match type="equals">
+            <text content="データ準備中・・・" />
+        </match>
+
+        <translate>
+            <en-US content="Data preparation..." />
+            <zh-CN content="数据准备中..." />
+            <zh-TW content="數據準備中..." />
+            <ko-KR content="데이터 준비 중..." />
+        </translate>
+    </item>
+
+    <item id="#0788">
+        <match type="contains">
+            <text content="設定 / " />
+            <param name="0" translate="allow"/>
+        </match>
+
+        <translate>
+            <en-US content="Settings / [0]" />
+            <zh-CN content="设置 / [0]" />
+            <zh-TW content="設定 / [0]" />
+            <ko-KR content="설정 / [0]" />
+        </translate>
+    </item>
+
+    <item id="#0789">
+        <match type="contains">
+            <text content="ヘルプ / " />
+            <param name="0" translate="allow" />
+            <text content=" / " />
+            <param name="1" translate="allow" />
+        </match>
+
+        <translate>
+            <en-US content="Help / {0} / [1]" />
+            <zh-CN content="帮助 / {0} / [1]" />
+            <zh-TW content="說明 / {0} / [1]" />
+            <ko-KR content="도움말 / {0} / [1]" />
+        </translate>
+    </item>
+
+    <item id="#0790">
+        <match type="contains">
+            <param name="0" />
+            <text content=" - 多言語" />
+        </match>
+
+        <translate>
+            <en-US content="{0} - i18n" />
+            <zh-CN content="{0} - 多语言" />
+            <zh-TW content="{0} - 多語言" />
+            <ko-KR content="{0} - 다언어" />
+        </translate>
+    </item>
+
+    <item id="#0791">
+        <match type="contains">
+            <param name="0" translate="allow"/>
+            <text content="（" />
+            <param name="1" translate="allow"/>
+            <text content="）" />
+        </match>
+
+        <match type="contains">
+            <param name="0" translate="allow"/>
+            <text content=" (" />
+            <param name="1" translate="allow"/>
+            <text content=")" />
+        </match>
+
+        <translate>
+            <en-US content="[0] ([1])" />
+            <zh-CN content="[0]（[1]）" />
+            <zh-TW content="[0]（[1]）" />
+            <ko-KR content="[0]([1])" />
+        </translate>
+    </item>
+
+    <item id="#0792">
+        <match type="contains">
+            <param name="0" translate="allow"/>
+            <text content="・" />
+            <param name="1" translate="allow"/>
+        </match>
+
+        <translate>
+            <en-US content="[0] · [1]" />
+            <zh-CN content="[0]・[1]" />
+            <zh-TW content="[0]・[1]" />
+            <ko-KR content="[0] · [1]" />
+        </translate>
+    </item>
+
+    <item id="#0793">
+        <match type="equals">
+            <text content="囁き" />
+        </match>
+
+        <match type="equals">
+            <text content="ささやき" />
+        </match>
+
+        <translate>
+            <en-US content="Whisper" />
+            <zh-CN content="耳语" />
+            <zh-TW content="耳語" />
+            <ko-KR content="속삭임" />
+        </translate>
+    </item>
+
+    <item id="#0794">
+        <match type="equals">
+            <text content="ヒソヒソ" />
+        </match>
+
+        <translate>
+            <en-US content="Soft Voice" />
+            <zh-CN content="轻语" />
+            <zh-TW content="輕語" />
+            <ko-KR content="소곤거림" />
+        </translate>
+    </item>
+
+    <item id="#0795">
+        <match type="equals">
+            <text content="内緒話" />
+        </match>
+
+        <translate>
+            <en-US content="Secret Talk" />
+            <zh-CN content="悄悄话" />
+            <zh-TW content="悄悄話" />
+            <ko-KR content="귓속말" />
+        </translate>
+    </item>
+
+    <item id="#0796">
+        <match type="equals">
+            <text content="再生" />
+        </match>
+
+        <translate>
+            <en-US content="Play" />
+            <zh-CN content="播放" />
+            <zh-TW content="播放" />
+            <ko-KR content="play" />
+        </translate>
+    </item>
+
+    <item id="#0797">
+        <match type="equals">
+            <text content="人間（愤怒）ver." />
+        </match>
+
+        <translate>
+            <en-US content="Human (Anger) Ver." />
+            <zh-CN content="人类（愤怒）版" />
+            <zh-TW content="人類（憤怒）版" />
+            <ko-KR content="사람（남물）버전" />
+        </translate>
+    </item>
+<item id="#0798">
+        <match type="equals">
+            <text content="鬼ver." />
+        </match>
+
+        <translate>
+            <en-US content="Ogre Ver." />
+            <zh-CN content="鬼族版" />
+            <zh-TW content="鬼族版" />
+            <ko-KR content="도깨비Ver." />
+        </translate>
+    </item>
+
+    <item id="#0799">
+        <match type="equals">
+            <text content="つよつよ" />
+        </match>
+
+        <translate>
+            <en-US content="Super Strong" />
+            <zh-CN content="超强" />
+            <zh-TW content="超強" />
+            <ko-KR content="막강" />
+        </translate>
+    </item>
+
+    <item id="#0800">
+        <match type="equals">
+            <text content="人見知り" />
+        </match>
+
+        <translate>
+            <en-US content="Shy" />
+            <zh-CN content="害羞" />
+            <zh-TW content="害羞" />
+            <ko-KR content="낯가림" />
+        </translate>
+    </item>
+
+    <item id="#0801">
+        <match type="equals">
+            <text content="おどおど" />
+        </match>
+
+        <translate>
+            <en-US content="Timid" />
+            <zh-CN content="战战兢兢" />
+            <zh-TW content="戰戰兢兢" />
+            <ko-KR content="어머어머" />
+        </translate>
+    </item>
+
+    <item id="#0802">
+        <match type="equals">
+            <text content="絶望と敗北" />
+        </match>
+
+        <translate>
+            <en-US content="Despair and Defeat" />
+            <zh-CN content="绝望与败北" />
+            <zh-TW content="絕望與敗北" />
+            <ko-KR content="절망과 패배" />
+        </translate>
+    </item>
+
+    <item id="#0803">
+        <match type="equals">
+            <text content="シリアス" />
+        </match>
+
+        <translate>
+            <en-US content="Serious" />
+            <zh-CN content="严肃" />
+            <zh-TW content="嚴肅" />
+            <ko-KR content="시리어스" />
+        </translate>
+    </item>
+
+    <item id="#0804">
+        <match type="equals">
+            <text content="甘々" />
+        </match>
+
+        <translate>
+            <en-US content="Super Sweet" />
+            <zh-CN content="超甜" />
+            <zh-TW content="超甜" />
+            <ko-KR content="달달" />
+        </translate>
+    </item>
+
+    <item id="#0805">
+        <match type="equals">
+            <text content="哀しみ" />
+        </match>
+
+        <translate>
+            <en-US content="Sorrow" />
+            <zh-CN content="悲伤" />
+            <zh-TW content="悲傷" />
+            <ko-KR content="슬픔" />
+        </translate>
+    </item>
+
+    <item id="#0806">
+        <match type="equals">
+            <text content="ツクモちゃん" />
+        </match>
+
+        <translate>
+            <en-US content="Tsukumo-chan" />
+            <zh-CN content="九十九酱" />
+            <zh-TW content="九十九醬" />
+            <ko-KR content="츠쿠모짱" />
+        </translate>
+    </item>
+
+    <item id="#0807">
+        <match type="equals">
+            <text content="呆れ" />
+        </match>
+
+        <translate>
+            <en-US content="Amaze / Exasperated" />
+            <zh-CN content="无语" />
+            <zh-TW content="無語" />
+            <ko-KR content="어이없음" />
+        </translate>
+    </item>
+
+    <item id="#0808">
+        <match type="equals">
+            <text content="明るい" />
+        </match>
+
+        <translate>
+            <en-US content="Cheerful" />
+            <zh-CN content="开朗" />
+            <zh-TW content="開朗" />
+            <ko-KR content="밝음" />
+        </translate>
+    </item>
+
+    <item id="#0809">
+        <match type="equals">
+            <text content="よわよわ" />
+        </match>
+
+        <translate>
+            <en-US content="Super Weak" />
+            <zh-CN content="弱弱" />
+            <zh-TW content="弱弱" />
+            <ko-KR content="헤롱헤롱" />
+        </translate>
+    </item>
+
+    <item id="#0810">
+        <match type="equals">
+            <text content="けだるげ" />
+        </match>
+
+        <translate>
+            <en-US content="Languid" />
+            <zh-CN content="倦怠" />
+            <zh-TW content="倦怠" />
+            <ko-KR content="나른함" />
+        </translate>
+    </item>
+
+    <item id="#0811">
+        <match type="equals">
+            <text content="実況風" />
+        </match>
+
+        <translate>
+            <en-US content="Commentary Style" />
+            <zh-CN content="实况风格" />
+            <zh-TW content="實況風格" />
+            <ko-KR content="실황 풍" />
+        </translate>
+    </item>
+
+    <item id="#0812">
+        <match type="equals">
+            <text content="低血圧" />
+        </match>
+
+        <translate>
+            <en-US content="Low Blood Pressure" />
+            <zh-CN content="低血压" />
+            <zh-TW content="低血壓" />
+            <ko-KR content="로쉬" />
+        </translate>
+    </item>
+
+    <item id="#0813">
+        <match type="equals">
+            <text content="覚醒" />
+        </match>
+
+        <translate>
+            <en-US content="Awake" />
+            <zh-CN content="觉醒" />
+            <zh-TW content="觉醒" />
+            <ko-KR content="씨씨" />
+        </translate>
+    </item>
+
+    <item id="#0814">
+        <match type="equals">
+            <text content="ストリーミング再生" />
+        </match>
+
+        <translate>
+            <en-US content="Streaming Playback" />
+            <zh-CN content="流媒体播放" />
+            <zh-TW content="流媒體播放" />
+            <ko-KR content="스트리밍 재생" />
+        </translate>
+    </item>
+
+    <item id="#0815">
+        <match type="equals">
+            <text content="対応エンジンで音声を生成しながら再生するときの動作を選べます。音声が途切れる場合は「バランス」や「安定」をお試しください。" />
+        </match>
+
+        <translate>
+            <en-US content="Select the behavior when playing back audio generated by an engine that supports it while streaming. Try 'Balanced' or 'Stable' if audio cuts out." />
+            <zh-CN content="选择在支持该引擎的流媒体播放时生成音频的操作行为。如果音频中断，请尝试“平衡”或“稳定”。" />
+            <zh-TW content="選擇在支持該引擎的流媒體播放時生成音訊的操作行為。如果音訊中斷，請嘗試「平衡」或「穩定」。" />
+            <ko-KR content="대응 엔진으로 음성을 생성하면서 재생할 때의 동작을 선택할 수 있습니다. 음성이 중단되는 경우는 「밸런스」나 「안정」을 시험해 주세요." />
+        </translate>
+    </item>
+
+    <item id="#0816">
+        <match type="equals">
+            <text content="低遅延" />
+        </match>
+
+        <translate>
+            <en-US content="Low Latency" />
+            <zh-CN content="低延迟" />
+            <zh-TW content="低延遲" />
+            <ko-KR content="낮은 지연" />
+        </translate>
+    </item>
+
+    <item id="#0817">
+        <match type="equals">
+            <text content="バランス" />
+        </match>
+
+        <translate>
+            <en-US content="Balanced" />
+            <zh-CN content="平衡" />
+            <zh-TW content="平衡" />
+            <ko-KR content="밸런스" />
+        </translate>
+    </item>
+
+    <item id="#0818">
+        <match type="equals">
+            <text content="安定" />
+        </match>
+
+        <translate>
+            <en-US content="Stable" />
+            <zh-CN content="稳定" />
+            <zh-TW content="穩定" />
+            <ko-KR content="안정" />
+        </translate>
+    </item>
+
+    <item id="#0819">
+        <match type="equals">
+            <text content="エンジンの利用規約" />
+        </match>
+
+        <translate>
+            <en-US content="Engine Terms of Service" />
+            <zh-CN content="引擎使用条款" />
+            <zh-TW content="引擎使用條款" />
+            <ko-KR content="엔진 이용 약관" />
+        </translate>
+    </item>
+
+    <item id="#0820">
+        <match type="equals">
+            <text content="VOICEVOX " />
+            <param name="0" translate="allow"/>
+        </match>
+
+        <translate>
+            <en-US content="VOICEVOX [0]" />
+            <zh-CN content="VOICEVOX [0]" />
+            <zh-TW content="VOICEVOX [0]" />
+            <ko-KR content="VOICEVOX [0]" />
+        </translate>
+    </item>
+</translates>

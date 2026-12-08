@@ -3,6 +3,7 @@ import path from "node:path";
 import { parse as parseSfc } from "@vue/compiler-sfc";
 import {
   baseParse,
+  NodeTypes,
   type ElementNode,
   type InterpolationNode,
   type RootNode,
@@ -15,7 +16,8 @@ const JAPANESE_RE = /[ぁ-ゖァ-ヺ一-龯]/u;
 export type MessageCandidate = {
   scope: string;
   key: string;
-  kind: "vue-text" | "vue-attribute" | "vue-template" | "ts-string" | "ts-template";
+  kind:
+    "vue-text" | "vue-attribute" | "vue-template" | "ts-string" | "ts-template";
 };
 
 export const normalizeKey = (source: string): string =>
@@ -44,7 +46,7 @@ function collectVueTextRun(
   const expressions: string[] = [];
 
   for (const node of nodes) {
-    if (node.type === 2) {
+    if (node.type === NodeTypes.TEXT) {
       quasis.push(node.content);
     } else {
       expressions.push(getInterpolationSource(node, templateContent));
@@ -60,14 +62,12 @@ function collectVueTextRun(
   return {
     source,
     hasJapaneseText: nodes.some(
-      (node) => node.type === 2 && JAPANESE_RE.test(node.content),
+      (node) => node.type === NodeTypes.TEXT && JAPANESE_RE.test(node.content),
     ),
   };
 }
 
-function parseAttributeBindingLiteral(
-  expression: string,
-): string | undefined {
+function parseAttributeBindingLiteral(expression: string): string | undefined {
   const match = expression.match(/^(['"])([\s\S]*?)\1$/u);
   if (match) return match[2];
 
@@ -89,10 +89,15 @@ function extractVue(file: string, projectRoot: string): MessageCandidate[] {
     const visit = (node: ElementNode): void => {
       for (const prop of node.props) {
         if (
-          prop.type === 6 &&
-          ["label", "title", "placeholder", "aria-label", "alt", "description"].includes(
-            prop.name,
-          ) &&
+          prop.type === NodeTypes.ATTRIBUTE &&
+          [
+            "label",
+            "title",
+            "placeholder",
+            "aria-label",
+            "alt",
+            "description",
+          ].includes(prop.name) &&
           prop.value?.content &&
           JAPANESE_RE.test(prop.value.content)
         ) {
@@ -104,16 +109,21 @@ function extractVue(file: string, projectRoot: string): MessageCandidate[] {
         }
 
         if (
-          prop.type === 7 &&
-          prop.arg?.type === 4 &&
-          prop.exp?.type === 4
+          prop.type === NodeTypes.ATTRIBUTE &&
+          prop.arg?.type === NodeTypes.SIMPLE_EXPRESSION &&
+          prop.exp?.type === NodeTypes.SIMPLE_EXPRESSION
         ) {
           const argName = prop.arg.content;
           const expression = prop.exp.content.trim();
           const boundValue =
-            ["label", "title", "placeholder", "aria-label", "alt", "description"].includes(
-              argName,
-            ) && prop.arg.isStatic
+            [
+              "label",
+              "title",
+              "placeholder",
+              "aria-label",
+              "alt",
+              "description",
+            ].includes(argName) && prop.arg.isStatic
               ? parseAttributeBindingLiteral(expression)
               : undefined;
 
@@ -132,19 +142,25 @@ function extractVue(file: string, projectRoot: string): MessageCandidate[] {
       for (let i = 0; i < children.length; i += 1) {
         const child = children[i];
 
-        if (child.type === 2 || child.type === 5) {
+        if (
+          child.type === NodeTypes.TEXT ||
+          child.type === NodeTypes.INTERPOLATION
+        ) {
           const run: (TextNode | InterpolationNode)[] = [];
           let j = i;
 
           while (
             j < children.length &&
-            (children[j].type === 2 || children[j].type === 5)
+            (children[j].type === NodeTypes.TEXT ||
+              children[j].type === NodeTypes.INTERPOLATION)
           ) {
             run.push(children[j] as TextNode | InterpolationNode);
             j += 1;
           }
 
-          const hasInterpolation = run.some((node) => node.type === 5);
+          const hasInterpolation = run.some(
+            (node) => node.type === NodeTypes.INTERPOLATION,
+          );
           const { source, hasJapaneseText } = collectVueTextRun(
             run,
             template.content,
@@ -161,7 +177,7 @@ function extractVue(file: string, projectRoot: string): MessageCandidate[] {
           } else {
             const text = run[0];
             if (
-              text?.type === 2 &&
+              text?.type === NodeTypes.TEXT &&
               text.content.trim() &&
               JAPANESE_RE.test(text.content)
             ) {
@@ -177,34 +193,35 @@ function extractVue(file: string, projectRoot: string): MessageCandidate[] {
           continue;
         }
 
-        if (child.type === 1) {
+        if (child.type === NodeTypes.ELEMENT) {
           visit(child);
         }
       }
     };
 
     for (const child of ast.children) {
-      if (child.type === 1) {
+      if (child.type === NodeTypes.ELEMENT) {
         visit(child);
       }
     }
   }
 
-  for (const script of parsed.descriptor.script ? [parsed.descriptor.script] : []) {
+  for (const script of parsed.descriptor.script
+    ? [parsed.descriptor.script]
+    : []) {
     result.push(...extractTsCode(script.content, scope));
   }
 
-  for (const script of parsed.descriptor.scriptSetup ? [parsed.descriptor.scriptSetup] : []) {
+  for (const script of parsed.descriptor.scriptSetup
+    ? [parsed.descriptor.scriptSetup]
+    : []) {
     result.push(...extractTsCode(script.content, scope));
   }
 
   return result;
 }
 
-function extractTsCode(
-  code: string,
-  scope: string,
-): MessageCandidate[] {
+function extractTsCode(code: string, scope: string): MessageCandidate[] {
   const sourceFile = ts.createSourceFile(
     scope,
     code,
@@ -262,7 +279,9 @@ function extractTs(file: string, projectRoot: string): MessageCandidate[] {
   return extractTsCode(code, scope);
 }
 
-export function extractCandidates(projectRoot = process.cwd()): MessageCandidate[] {
+export function extractCandidates(
+  projectRoot = process.cwd(),
+): MessageCandidate[] {
   const root = path.join(projectRoot, "src");
   const result: MessageCandidate[] = [];
 
