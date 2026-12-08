@@ -236,6 +236,27 @@ const compileRules = (
     regex: new RegExp(rule.pattern, rule.flags),
   }));
 
+const translateEqualsMatch = (
+  original: string,
+  match: RegExpExecArray,
+  rule: CompiledTranslationRule,
+  translateGroup: (source: string) => string,
+): string => {
+  const groups = getRuleGroups(match, rule);
+  const translatedGroups = getTranslatedGroups(groups, rule, translateGroup);
+  const translated = interpolate(
+    rule.translation,
+    groups,
+    rule.parameters,
+    translatedGroups,
+  );
+
+  const replaced = `${groups.lead ?? ""}${translated}${groups.trail ?? ""}`;
+  const leadingWhitespace = original.match(/^\s*/)?.[0] ?? "";
+  const trailingWhitespace = original.match(/\s*$/)?.[0] ?? "";
+  return `${leadingWhitespace}${replaced.trim()}${trailingWhitespace}`;
+};
+
 const applyRule = (
   value: string,
   rule: CompiledTranslationRule,
@@ -246,6 +267,14 @@ const applyRule = (
   const regex = new RegExp(rule.regex.source, rule.regex.flags);
 
   if (rule.type === "equals") {
+    // <gap/> 规则可以跨越换行，先尝试整段匹配，再回退到逐行匹配。
+    if (rule.multiline) {
+      const wholeMatch = regex.exec(value);
+      if (wholeMatch) {
+        return translateEqualsMatch(value, wholeMatch, rule, translateGroup);
+      }
+    }
+
     return value
       .split(/(\r?\n)/) // 使用捕获组拆分，可以在结果数组中保留原有的 \n 或 \r\n 换行符
       .map((line) => {
@@ -257,25 +286,7 @@ const applyRule = (
         const match = regex.exec(trimmedLine);
         if (!match) return line;
 
-        const groups = getRuleGroups(match, rule);
-        const translatedGroups = getTranslatedGroups(
-          groups,
-          rule,
-          translateGroup,
-        );
-        const translated = interpolate(
-          rule.translation,
-          groups,
-          rule.parameters,
-          translatedGroups,
-        );
-
-        const replaced = `${groups.lead ?? ""}${translated}${groups.trail ?? ""}`;
-
-        // 如果之前做了 trim()，这里将原行首尾的空白字符还原回去
-        const leadingWhitespace = line.match(/^\s*/)?.[0] ?? "";
-        const trailingWhitespace = line.match(/\s*$/)?.[0] ?? "";
-        return `${leadingWhitespace}${replaced.trim()}${trailingWhitespace}`;
+        return translateEqualsMatch(line, match, rule, translateGroup);
       })
       .join("");
   }

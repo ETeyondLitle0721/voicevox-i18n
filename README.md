@@ -7,6 +7,9 @@
 > **Note**  
 > 本変更は本家リポジトリへのプルリクエスト（PR）を提出済みであり、マージを待っている段階です。
 
+> **LLM を利用した開発 / LLM-assisted development**  
+> 本フォークの開発には大規模言語モデル（LLM）による支援を受けています。調査・設計、コード実装、テスト追加、ドキュメント整備の各段階で LLM を活用しています。最終的なコードとドキュメントはメンテナーが確認・検証しています。
+
 ---
 
 ## 🌐 対応言語 / Supported Languages
@@ -309,6 +312,8 @@ Settings
 
 先頭・末尾の空白は保持されます。
 
+改行をまたぐテキストを一致させたい場合は、後述の `<gap/>`（14.4）を使用します。
+
 ### `contains`
 
 テキストの一部分を検索して置換します。
@@ -517,7 +522,7 @@ tools/i18n/extract.ts
 tools/i18n/audit.ts
 ```
 
-これらは翻訳対象の発見や翻訳カバレッジの確認に使用する**開発・メンテナンス用ツール**です。
+これらは翻訳対象の発見や翻訳カバレッジの確認に使用する**開発・メンテナンス用ツール**です。`audit.ts` は JSON カタログの監査に加えて、`tools/i18n/locales/translates/public/*/ja-JP.md` と `public/*.md` の内容差分も検出します（詳細は 14.3）。
 
 重要なのは、これらは実際のアプリケーション実行時の翻訳処理には参加しないという点です。
 
@@ -618,6 +623,72 @@ electron.showSaveFileDialog.name
 ```bash
 pnpm exec vitest run tests/unit/i18nSystemDialogProxy.spec.ts
 ```
+
+---
+
+## 14. 検索・ドキュメント・複数行マッチの拡張
+
+本フォークでは、上記の基盤の上で以下の機能を追加しています。
+
+### 14.1 ホットキー検索での訳文マッチ
+
+`src/components/Dialog/HotkeySettingDialog.vue` の検索ボックスは、従来 `HotkeySettingType.action`（例: `音声書き出し`）という**日文の内部キー**に対して `includes` を行っていました。そのため UI 上が「音频导出」と翻訳されていても、その文字列では検索できませんでした。
+
+`action` は設定ファイルの保存キーであり、`hotkeys-js` のバインドや重複チェックにも使われるため、訳文へ置き換えることはできません。そこで検索比較のみ `globalThis.__VOICEVOX_I18N__.text()` を利用して訳文を取り出し、**原文・訳文・キー割り当て**のいずれでもヒットするようにしました。
+
+- 実装: `src/domain/hotkeyAction.ts` の `filterHotkeySettings()`、`src/components/Dialog/HotkeySettingDialog.vue`
+- テスト: `tests/unit/domain/hotkeyAction.spec.ts`
+
+### 14.2 public Markdown のロケール対応
+
+ヘルプダイアログの「使い方」「よくあるご質問」は `public/*.md` を `?raw` で読み込んでいましたが、`tools/i18n/locales/translates/public/*/<locale>.md` に用意した訳文は UI から参照されていませんでした。
+
+`src/domain/staticAssets.ts` で `import.meta.glob` により翻訳版 Markdown を遅延ロードし、以下の方針で切り替えます。
+
+1. `ja-JP` は常に `public/*.md` を読む（原文を単一の情報源として維持）
+2. 訳文が存在する locale（`en-US` / `zh-CN` / `zh-TW` / `ko-KR`）は訳文を読む
+3. 訳文がない locale・ドキュメントは `public/*.md` へフォールバックし、従来どおり DOM 翻訳ランタイムに任せる
+
+「使い方」の訳文には日文版の 30 個の画像（`res/*.png`）が欠けていたため、原文から画像タグを復元しました（alt テキストは未翻訳）。
+
+- テスト: `tests/unit/domain/staticAssets.spec.ts`
+
+### 14.3 Markdown 原文との整合性監査
+
+`tools/i18n/audit.ts` は従来 JSON カタログの missing / stale key のみを監査していましたが、`tools/i18n/locales/translates/public/*/ja-JP.md` と `public/*.md` の内容比較を追加しました。
+
+- 内容が異なる場合: `[outdated-ja-source]`（先頭の差分行と両側の内容を出力）
+- 対応する `public/*.md` が無い場合: `[missing-public-doc]`
+- これらは `--strict` 時の失敗条件に含まれます。`--components-only` 実行時はスキップされます
+
+### 14.4 `<gap/>` による複数行マッチ
+
+`equals` ルールは内部で行分割後に各行へ `^...$` を適用するため、改行をまたぐ文を一致させることができませんでした。そこで XML に `<gap/>` 要素を追加しました。
+
+- `<gap/>` は改行を含む任意の文字列にマッチする匿名ワイルドカード
+- `<param>` とは異なりパラメータ番号を消費しないため、`[0]` / `[1]` の対応は変わらない
+- これを含むルールは `multiline: true` となり、`equals` でもまず全体一致を試みてから従来の逐行マッチへフォールバックする
+- XSD (`tools/i18n/locales/schemas/translates.xsd`) にも `<gap/>` を追加
+
+```xml
+<match type="equals">
+    <param name="0"/>
+    <text content="の音声ライブラリを用いて生成した音声は、"/>
+    <gap/>
+    <text content="「VOICEVOX:"/>
+    <param name="1"/>
+    <text content="」と"/>
+    <gap/>
+    <text content="クレジットを記載すれば、商用・非商用で利用可能です。"/>
+</match>
+```
+
+この `#0824` のルールは VOICEVOX ENGINE の `resources/character_info/*/policy.md` の署名文を対象にしています。実データには `それぞれ` の有無など複数のバリエーションがあるため、2 箇所の `<gap/>` で吸収しています（43 件中 40 件を翻訳）。
+
+- 実装: `tools/i18n/voicevoxI18nPlugin.ts`、`tools/i18n/runtime.ts`
+- テスト: `tests/unit/i18nPlugin.spec.ts`、`tests/unit/i18nRuntime.spec.ts`
+
+> **運用上の注意**: 翻訳 XML は Vite プラグインが `configResolved()` で一度だけ読み込みます。XML を変更した場合は dev server の再起動（必要に応じて `node_modules/.vite` の削除）が必要です。
 
 ---
 
@@ -769,9 +840,11 @@ pnpm run i18n:extract
 # 翻訳カバレッジの監査
 pnpm run i18n:audit
 
-# コンポーネント単位の監査
+# コンポーネント単位の監査（Markdown 監査はスキップ）
 pnpm run i18n:audit:components
 ```
+
+`i18n:audit` は JSON カタログの missing / stale key に加えて、`translates/public/*/ja-JP.md` と `public/*.md` の内容差分も報告します。
 
 ---
 
@@ -787,7 +860,16 @@ tools/i18n/
 │   └── translates/
 │       ├── group_001.xml
 │       ├── group_002.xml
-│       └── ...
+│       ├── ...
+│       └── public/                 # public/*.md の翻訳版
+│           ├── howtouse/
+│           │   ├── ja-JP.md
+│           │   ├── en-US.md
+│           │   └── ...
+│           └── qAndA/
+│               ├── ja-JP.md
+│               ├── en-US.md
+│               └── ...
 │
 ├── extract.ts
 ├── audit.ts
@@ -811,11 +893,13 @@ src/backend/electron/renderer/
 | ファイル | 役割 |
 |---|---|
 | `languages.xml` | 対応言語・翻訳バージョンなどのメタデータ |
-| `translates/group_*.xml` | 翻訳ルール本体 |
+| `translates/group_*.xml` | 翻訳ルール本体（`<gap/>` による複数行マッチに対応） |
+| `translates/public/*/*.md` | `public/*.md` のロケール別訳文 |
+| `schemas/translates.xsd` | 翻訳ルール XML のスキーマ（`<gap/>` を定義） |
 | `voicevoxI18nPlugin.ts` | XML の読み込み、ルール生成、Virtual Module、入口へのランタイム注入 |
 | `runtime.ts` | locale 解決、DOM 走査、ルール適用、MutationObserver |
 | `extract.ts` | 翻訳対象文字列の抽出 |
-| `audit.ts` | 翻訳状況の監査 |
+| `audit.ts` | 翻訳状況の監査（JSON カタログ + Markdown 原文との差分） |
 | `packAsar.ts` | Electron 配布用 ASAR 関連処理 |
 | `src/backend/electron/renderer/backendApiLoader.ts` | Electron backend API の Proxy。システム UI の表示文字列を翻訳してから既存 API を呼び出す |
 | `src/backend/electron/renderer/systemDialogI18n.ts` | システムダイアログの翻訳対象フィールドを定義し、既存 i18n runtime を適用する |

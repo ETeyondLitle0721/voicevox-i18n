@@ -608,4 +608,63 @@
             <ko-KR content="VOICEVOX [0]" />
         </translate>
     </item>
+
+    <item id="#0821">
+        <match type="equals">
+            <text content="ノート" />
+        </match>
+
+        <translate>
+            <en-US content="Note" />
+            <zh-CN content="笔记" />
+            <zh-TW content="筆記" />
+            <ko-KR content="노트" />
+        </translate>
+    </item>
+
+    <item id="#0822">
+        <match type="equals">
+            <text content="ピッチ" />
+        </match>
+
+        <translate>
+            <en-US content="Pitch" />
+            <zh-CN content="音高" />
+            <zh-TW content="音高" />
+            <ko-KR content="피치" />
+        </translate>
+    </item>
+
+    <item id="#0823">
+        <match type="equals">
+            <text content="利用規約の詳細は以下をご確認ください。"/>
+        </match>
+
+        <translate>
+            <en-US content="Please check the following for detailed terms of service." />
+            <zh-CN content="请查看以下详细的服务条款。" />
+            <zh-TW content="請查看以下詳細的服務條款。" />
+            <ko-KR content="상세한 이용 약관은 아래를 참고하세요." />
+        </translate>
+    </item>
+
+    <item id="#0824">
+        <match type="equals">
+            <param name="0"/>
+            <text content="の音声ライブラリを用いて生成した音声は、"/>
+            <gap/>
+            <text content="「VOICEVOX:"/>
+            <param name="1"/>
+            <text content="」と"/>
+            <gap/>
+            <text content="クレジットを記載すれば、商用・非商用で利用可能です。"/>
+        </match>
+
+        <translate>
+            <en-US content="The voice generated using the [0] audio library is available for commercial and non-commercial use. Please credit the voice as VOICEVOX: [1]." />
+            <zh-CN content="使用 [0] 音频库生成的语音可用于商业和非商业用途。请以“VOICEVOX: [1]”的形式标注声库。" />
+            <zh-TW content="使用 [0] 音频庫產生的語音可用於商業和非商業用途。請以「VOICEVOX: [1]」的形式標記語庫。" />
+            <ko-KR content="[0] 오디오 라이브러리를 사용하여 생성된 음성은 상업용 및 비상업용으로 이용 가능합니다. 음성을 사용하시려면 다음 형식으로 저작권을 명시해 주세요. VOICEVOX: [1]" />
+        </translate>
+    </item>
 </translates>

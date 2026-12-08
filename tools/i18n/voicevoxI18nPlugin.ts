@@ -19,6 +19,7 @@ export type TranslationRule = {
   parameters: readonly string[];
   translatableParameters: readonly boolean[];
   translation: string;
+  multiline?: boolean;
 };
 
 export type TranslationRules = Record<
@@ -43,7 +44,7 @@ const XML_ITEM_RE = /<item\b[^>]*>([\s\S]*?)<\/item>/gu;
 const XML_MATCH_RE =
   /<match\b[^>]*\btype="(equals|contains)"[^>]*>([\s\S]*?)<\/match>/gu;
 const XML_TRANSLATE_RE = /<translate\b[^>]*>([\s\S]*?)<\/translate>/u;
-const XML_PART_RE = /<(text|param)\b([^>]*)\/>/gu;
+const XML_PART_RE = /<(text|param|gap)\b([^>]*)\/>/gu;
 const XML_ATTR_RE = /([:\w-]+)="([\s\S]*?)"/gu;
 const XML_TRANSLATION_RE =
   /<(en-US|zh-CN|zh-TW|zh-HK|ko-KR|vi-VN|th-TH)\b[^>]*\bcontent="([\s\S]*?)"[^>]*\/>/gu;
@@ -80,7 +81,7 @@ const getXmlAttribute = (
 function buildRule(
   type: "equals" | "contains",
   parts: readonly {
-    kind: "text" | "param";
+    kind: "text" | "param" | "gap";
     value: string;
     translate?: boolean;
   }[],
@@ -97,6 +98,11 @@ function buildRule(
 
     if (part.kind === "text") {
       sourcePattern += escapeRegExp(part.value);
+      continue;
+    }
+
+    if (part.kind === "gap") {
+      sourcePattern += "(?:[\\s\\S]*?)";
       continue;
     }
 
@@ -128,6 +134,7 @@ function buildRule(
     parameters,
     translatableParameters,
     translation,
+    multiline: parts.some((part) => part.kind === "gap") || undefined,
   };
 }
 
@@ -154,7 +161,7 @@ export function parseTranslationRules(xml: string): TranslationRules {
     const matches: Array<{
       type: "equals" | "contains";
       parts: Array<{
-        kind: "text" | "param";
+        kind: "text" | "param" | "gap";
         value: string;
         translate?: boolean;
       }>;
@@ -163,13 +170,18 @@ export function parseTranslationRules(xml: string): TranslationRules {
     for (const matchSection of matchSections) {
       const type = matchSection[1] as "equals" | "contains";
       const parts: Array<{
-        kind: "text" | "param";
+        kind: "text" | "param" | "gap";
         value: string;
         translate?: boolean;
       }> = [];
 
       for (const partMatch of matchSection[2].matchAll(XML_PART_RE)) {
-        const kind = partMatch[1] as "text" | "param";
+        const kind = partMatch[1] as "text" | "param" | "gap";
+        if (kind === "gap") {
+          parts.push({ kind, value: "" });
+          continue;
+        }
+
         const content = getXmlAttribute(
           partMatch[2],
           kind === "text" ? "content" : "name",

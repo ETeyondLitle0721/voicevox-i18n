@@ -29,7 +29,18 @@ const rules: TranslationRules = {
       translatableParameters: [false],
     },
   ],
-  "zh-CN": [],
+  "zh-CN": [
+    {
+      type: "equals",
+      pattern:
+        "^(?<lead>\\s*)(?<p0>[\\s\\S]*?)の音声ライブラリを用いて生成した音声は、(?:[\\s\\S]*?)「VOICEVOX:(?<p1>[\\s\\S]*?)」と(?:[\\s\\S]*?)クレジットを記載すれば、商用・非商用で利用可能です。(?<trail>\\s*)$",
+      flags: "u",
+      parameters: ["0", "1"],
+      translation: "使用 [0] 音频库生成的语音可用于商业和非商业用途。请以“VOICEVOX: [1]”的形式标注声库。",
+      translatableParameters: [false, false],
+      multiline: true,
+    },
+  ],
   "zh-TW": [],
   "zh-HK": [],
   "ko-KR": [],
@@ -102,6 +113,33 @@ describe("VOICEVOX runtime i18n", () => {
     expect(document.body.querySelector("[contenteditable='true']")?.textContent).toBe("設定");
     expect(document.body.querySelector("code")?.textContent).toBe("設定");
     expect(document.body.querySelector("pre")?.textContent).toBe("設定");
+  });
+
+  it("translates multiline equals rules containing a gap", () => {
+    localStorage.setItem("voicevox.locale", "zh-CN");
+    const runtime = createRuntime(rules);
+    const source =
+      "猫使アルの音声ライブラリを用いて生成した音声は、\n" +
+      "「VOICEVOX:猫使アル」とクレジットを記載すれば、商用・非商用で利用可能です。";
+
+    expect(runtime.text("", source)).toBe(
+      "使用 猫使アル 音频库生成的语音可用于商业和非商业用途。请以“VOICEVOX: 猫使アル”的形式标注声库。",
+    );
+  });
+
+  it("translates multiline equals rules through the DOM scan path", () => {
+    localStorage.setItem("voicevox.locale", "zh-CN");
+    const runtime = createRuntime(rules);
+    const source =
+      "猫使アルの音声ライブラリを用いて生成した音声は、\n" +
+      "「VOICEVOX:猫使アル」とクレジットを記載すれば、商用・非商用で利用可能です。";
+    document.body.innerHTML = `<p>${source}</p>`;
+
+    runtime.scan();
+
+    expect(document.body.textContent).toBe(
+      "使用 猫使アル 音频库生成的语音可用于商业和非商业用途。请以“VOICEVOX: 猫使アル”的形式标注声库。",
+    );
   });
 
   it("keeps the original locale behavior", () => {

@@ -58,6 +58,13 @@
                     </xs:attribute>
                 </xs:complexType>
             </xs:element>
+            <xs:element name="gap">
+                <xs:complexType>
+                    <xs:annotation>
+                        <xs:documentation>Matches any characters including line breaks. It is anonymous and does not consume a parameter index, so [0] / [1] still refer to the surrounding named params.</xs:documentation>
+                    </xs:annotation>
+                </xs:complexType>
+            </xs:element>
         </xs:choice>
         <xs:attribute name="type" use="required">
             <xs:simpleType>

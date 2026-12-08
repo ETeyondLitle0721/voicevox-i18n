@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
-import { voicevoxI18n } from "../../tools/i18n/voicevoxI18nPlugin";
+import {
+  parseTranslationRules,
+  voicevoxI18n,
+} from "../../tools/i18n/voicevoxI18nPlugin";
 
 const projectRoot = process.cwd();
 
@@ -61,5 +64,28 @@ describe("voicevox i18n Vite plugin", () => {
     expect((transformed as { code: string }).code).toContain(
       "createApp(App).use(installVoicevoxI18n)",
     );
+  });
+
+  it("parses gap as an anonymous wildcard without consuming a parameter", () => {
+    const xml = `<translates>
+      <item id="#0824">
+        <match type="equals">
+          <param name="0"/>
+          <text content="A"/>
+          <gap/>
+          <text content="B"/>
+          <param name="1"/>
+        </match>
+        <translate><zh-CN content="[0] - [1]" /></translate>
+      </item>
+    </translates>`;
+
+    const rule = parseTranslationRules(xml)["zh-CN"][0];
+
+    expect(rule?.type).toBe("equals");
+    expect(rule?.multiline).toBe(true);
+    expect(rule?.parameters).toEqual(["0", "1"]);
+    expect(rule?.pattern).toContain("(?:[\\s\\S]*?)");
+    expect(rule?.pattern).not.toContain("(?<gap>");
   });
 });
