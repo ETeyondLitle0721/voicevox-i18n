@@ -298,7 +298,7 @@ const applyRule = (
     if (typeof match !== "string" || !groups || typeof groups !== "object") {
       console.error("Invalid match or groups", match, groups);
 
-      return String(match ?? "");
+      return "";
     }
 
     const normalizedGroups = {
@@ -347,6 +347,26 @@ const translateValue = (
   }
 
   return { from: last, to: result, changed: last !== result };
+};
+
+const stringifyInterpolationValue = (value: unknown): string => {
+  if (typeof value === "string") return value;
+  if (
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    typeof value === "bigint"
+  ) {
+    return String(value);
+  }
+  if (typeof value === "symbol") return value.toString();
+  if (typeof value === "object" && value != null) {
+    try {
+      return JSON.stringify(value) ?? "";
+    } catch {
+      return "";
+    }
+  }
+  return "";
 };
 
 export function createRuntime(rules: TranslationRules) {
@@ -492,7 +512,7 @@ export function createRuntime(rules: TranslationRules) {
       const translated = runtime.text("", source);
       return translated.replace(/\{(\d+)\}/gu, (match, index: string) => {
         const value = values[Number(index)];
-        return value == undefined ? match : String(value);
+        return value == undefined ? match : stringifyInterpolationValue(value);
       });
     },
   };

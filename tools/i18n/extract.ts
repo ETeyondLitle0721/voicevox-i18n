@@ -109,7 +109,8 @@ function extractVue(file: string, projectRoot: string): MessageCandidate[] {
         }
 
         if (
-          prop.type === NodeTypes.ATTRIBUTE &&
+          prop.type === NodeTypes.DIRECTIVE &&
+          prop.name === "bind" &&
           prop.arg?.type === NodeTypes.SIMPLE_EXPRESSION &&
           prop.exp?.type === NodeTypes.SIMPLE_EXPRESSION
         ) {
